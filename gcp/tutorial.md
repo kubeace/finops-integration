@@ -11,39 +11,38 @@ You need:
 
 * **Billing Account Administrator** on the billing account you want to connect.
 * **BigQuery Admin** (or Owner) on the project that holds, or will hold, the billing export.
-* Your **FinOps service account**. It is shown on the GCP card in FinOps
-  (*Settings → Integrations*) and ends in `.iam.gserviceaccount.com`.
+* To have clicked **Connect** on the GCP card in FinOps (*Settings → Integrations*)
+  in the last hour. That is what opened this page.
 
 No key or password is created or shared. FinOps runs its queries in its own
 project, so they are never billed to you.
 
 Click **Start** to begin.
 
-## Run the setup script
+## Run the setup
 
 <walkthrough-editor-open-file filePath="connect.sh">See what the script does</walkthrough-editor-open-file> (every command it runs is in that file).
 
-In FinOps, click **Copy** next to the command on the GCP card, paste it into the
-terminal below and press Enter. It looks like this:
-
-```sh
-bash connect.sh fo-xxxxxxxxxxxxxxxxxxxx@finops-project.iam.gserviceaccount.com
-```
-
-Or run it without the service account, and paste it when asked:
+Click the **Run in Cloud Shell** button on the command below (the icon at its
+right), then press **Enter** in the terminal:
 
 ```sh
 bash connect.sh
 ```
 
-The script will:
+There is nothing to copy or paste. FinOps recognises the setup you started
+from your Google sign-in. The script then:
 
-1. ask which **billing account** and **project** to use (if you have more than one);
-2. find your **detailed usage cost** export in BigQuery, or create a dataset for it;
-3. give the FinOps service account **BigQuery Data Viewer on that dataset only**;
-4. print the three values for FinOps.
+1. asks which **billing account** and **project** to use (if you have more than one);
+2. finds your **detailed usage cost** export in BigQuery, or plans a dataset for it;
+3. shows the **plan** and waits for your **yes**;
+4. gives your FinOps workspace **BigQuery Data Viewer on that dataset only**;
+5. tells FinOps where the export is, so the FinOps card **connects by itself**.
 
 If Cloud Shell asks you to **Authorize**, click it: the script runs as you.
+
+**Signed in to Google with a different email than FinOps?** The script asks for
+a code: paste the one shown on the FinOps GCP card.
 
 ## Turn on the billing export (only if the script asked)
 
@@ -59,16 +58,14 @@ so it takes one click in the console:
 Google writes the first data within a few hours. FinOps shows "waiting for data"
 until then; that is normal.
 
-## Paste the values into FinOps
+## Back to FinOps
 
-Back in FinOps, on the GCP card, paste the three values the script printed:
+Switch back to the FinOps tab. The GCP card has connected by itself: there are
+no values to enter.
 
-* **Billing account ID**
-* **Project ID**
-* **Dataset ID**
-
-Then click **Connect**. FinOps checks the access and shows the result on the card.
-The first sync loads up to the last 12 months of costs.
+* If the export was already on, FinOps starts loading up to the last 12 months of costs.
+* If you just turned the export on, the card says it is **waiting for data**
+  until Google writes the first rows (usually a few hours).
 
 ## Done
 
