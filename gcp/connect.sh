@@ -38,7 +38,10 @@ say()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m ✓\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m !\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m ✗\033[0m %s\n' "$*" >&2; exit 1; }
-ask()  { local a; printf '%s' "$1" >&2; read -r a </dev/tty || a=''; printf '%s' "$a"; }
+# ask <question>: prints the answer. Fails when nothing can be read (no terminal): callers then stop,
+# so a missing answer is never taken as "yes".
+ask()  { local a; printf '%s' "$1" >&2; if ! read -r a 2>/dev/null </dev/tty; then printf '\n' >&2; return 1; fi; printf '%s' "$a"; }
+no_answer() { die "Couldn't read your answer (run this in Cloud Shell's terminal). Nothing was changed."; }
 
 for tool in gcloud bq jq curl; do
   command -v "$tool" >/dev/null || die "$tool not found - run this in Google Cloud Shell (https://shell.cloud.google.com)."
@@ -67,7 +70,9 @@ finops() { # finops <path> <json> -> prints the body; returns 0 (200), 3 (202 wa
 with_ref() { jq -cn --arg code "$CODE" --arg link "$LINK" "$1 + (if \$code != \"\" then {code: \$code} elif \$link != \"\" then {link: \$link} else {} end)"; }
 error_of() { jq -r '.error // "FinOps did not answer as expected."' 2>/dev/null <<<"$1" || echo "FinOps did not answer as expected."; }
 ask_code() {
-  CODE="$(ask 'Paste the code shown on the FinOps GCP card (or press Enter to stop): ' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+  local raw
+  raw="$(ask 'Paste the code shown on the FinOps GCP card (or press Enter to stop): ')" || no_answer
+  CODE="$(tr -d '[:space:]' <<<"$raw" | tr '[:lower:]' '[:upper:]')"
   LINK=''
   [ -n "$CODE" ] || die "Stopped. In FinOps, click Connect on GCP (or Open in Cloud Shell on the GCP card), then run this again."
 }
@@ -85,7 +90,10 @@ if [ "$FOUND" = false ] && [ -z "$CODE" ]; then
   LRES="$(finops link '{}')" || die "Could not reach FinOps at $FINOPS_URL. Check your connection and run the script again."
   LINK="$(jq -r '.data.link' <<<"$LRES")"
   URL="$(jq -r '.data.url' <<<"$LRES")"
+  MATCH="$(jq -r '.data.matchCode // empty' <<<"$LRES")"
   printf '\n  \033[1mClick this link to connect this setup to FinOps\033[0m (it opens FinOps in your browser;\n  choose your GCP card there):\n\n    %s\n\n' "$URL"
+  # The same code shows on the FinOps page: it proves the page you link is this setup's.
+  [ -z "$MATCH" ] || printf '  FinOps will show this code. Only click Link if it matches:  \033[1m%s\033[0m\n\n' "$MATCH"
   printf '  Waiting… (or paste the code from the FinOps GCP card and press Enter)\n' >&2
   for _ in $(seq 1 200); do  # up to 10 minutes, every 3 seconds
     RC=0; RES="$(finops start "$(with_ref '{}')")" || RC=$?
@@ -94,7 +102,9 @@ if [ "$FOUND" = false ] && [ -z "$CODE" ]; then
     if [ "$RC" = 1 ]; then warn "$(error_of "$RES")"; break; fi
     # Still waiting for the click. A code typed meanwhile wins.
     typed=''
-    if read -r -t 3 typed </dev/tty 2>/dev/null; then
+    rc=0; read -r -t 3 typed 2>/dev/null </dev/tty || rc=$?
+    if [ "$rc" -ne 0 ] && [ "$rc" -le 128 ]; then sleep 3; fi  # no terminal: still wait (128+ = timed out, already waited)
+    if [ "$rc" -eq 0 ]; then
       typed="$(tr -d '[:space:]' <<<"$typed" | tr '[:lower:]' '[:upper:]')"
       if [[ "$typed" =~ ^[A-Z0-9]{4}-?[A-Z0-9]{4}-?[A-Z0-9]{4}$ ]]; then CODE="$typed"; LINK=''; break; fi
       [ -z "$typed" ] || warn "That isn't a FinOps code (it looks like XXXX-XXXX-XXXX). Still waiting for the link…"
@@ -124,7 +134,7 @@ pick() { # pick <prompt> <lines...> -> echoes the chosen line's first field
   if [ "${#rows[@]}" -eq 1 ]; then cut -f1 <<<"${rows[0]}"; return; fi
   printf '%s\n' "$prompt" >&2
   for i in "${!rows[@]}"; do printf '  %2d) %s\n' "$((i + 1))" "$(tr '\t' ' ' <<<"${rows[$i]}")" >&2; done
-  local n; n="$(ask '  Number [1]: ')"; n="${n:-1}"
+  local n; n="$(ask '  Number [1]: ')" || no_answer; n="${n:-1}"
   if ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$n" -lt 1 ] || [ "$n" -gt "${#rows[@]}" ]; then die "Invalid choice: $n"; fi
   cut -f1 <<<"${rows[$((n - 1))]}"
 }
@@ -178,7 +188,8 @@ printf '\n  Plan (nothing has been changed yet):\n'
 [ "$CREATE_DATASET" = false ] || printf '    + Create BigQuery dataset %s:%s (%s), empty, for the billing export\n' "$PROJECT" "$DATASET" "$LOCATION"
 printf '    + Give %s\n      BigQuery Data Viewer (read-only) on dataset %s:%s only\n' "$FINOPS_SA" "$PROJECT" "$DATASET"
 printf '  Nothing else changes. No service account, key or password is created in your account.\n'
-case "$(ask '  Continue? [Y/n] ')" in
+ANSWER="$(ask '  Continue? [Y/n] ')" || no_answer
+case "$ANSWER" in
   ''|y|Y|yes|YES|Yes) ;;
   *) die "Stopped. Nothing was changed." ;;
 esac

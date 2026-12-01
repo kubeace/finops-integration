@@ -9,7 +9,7 @@ None of them creates keys or passwords, and none can change your workloads.
 
 | Folder | What it is | How it's used |
 |---|---|---|
-| [`gcp/`](gcp/) | `connect.sh` shares your BigQuery billing export with your FinOps workspace's service account (BigQuery Data Viewer on that dataset only). `tutorial.md` is the step-by-step guide. | The **Open in Cloud Shell** button on the FinOps GCP card opens this folder in Google Cloud Shell, with the guide in the side panel. |
+| [`gcp/`](gcp/) | `connect.sh` shows a plan, then shares your BigQuery billing export with your FinOps workspace's service account (BigQuery Data Viewer on that dataset only) and tells FinOps where it is. `tutorial.md` is the step-by-step guide. | **Connect** on the FinOps GCP card opens this folder in Google Cloud Shell, with the guide in the side panel. |
 
 AWS and Azure need no script. FinOps opens AWS CloudFormation and the Azure
 portal directly with a ready-made template.
@@ -21,8 +21,12 @@ In [Google Cloud Shell](https://shell.cloud.google.com):
 ```sh
 git clone https://github.com/kubeace/finops-integration
 cd finops-integration/gcp
-bash connect.sh <FinOps service account from your GCP card>
+bash connect.sh
 ```
+
+The script prints a link: click it, check that FinOps shows the same code as the terminal, and
+click **Link** on your GCP card. If you can't click the link, run `bash connect.sh <code>` with the
+code shown on the FinOps GCP card instead.
 
 ## Remove access
 
