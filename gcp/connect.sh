@@ -108,7 +108,11 @@ if [ -z "$PROJECT" ]; then
   PROJECT="$(pick 'Which project holds (or should hold) the billing export?' "${PRJ[@]}")"
 fi
 ok "Project $PROJECT"
-gcloud services enable bigquery.googleapis.com --project "$PROJECT" >/dev/null
+# Only looks: turning the BigQuery API on (if it's off) is part of the plan below.
+BQ_API_ON=false
+if [ -n "$(gcloud services list --enabled --project "$PROJECT" --filter='config.name=bigquery.googleapis.com' --format='value(config.name)' 2>/dev/null)" ]; then
+  BQ_API_ON=true
+fi
 
 # --- Find the detailed billing export ----------------------------------------
 TABLE="gcp_billing_export_resource_v1_${BA_TABLE_SUFFIX}"
@@ -120,28 +124,32 @@ for ds in $(bq ls --project_id="$PROJECT" --max_results=1000 --format=json 2>/de
 done
 
 EXPORT_PENDING=false
+CREATE_DATASET=false
 if [ -n "$FOUND_DS" ]; then
   DATASET="$FOUND_DS"
   ok "Found $PROJECT:$DATASET.$TABLE - your history loads right away"
-  PLAN="give FinOps BigQuery Data Viewer on dataset $PROJECT:$DATASET only."
 else
   warn "No detailed usage cost export yet"
   EXPORT_PENDING=true
-  if bq show --format=none "$PROJECT:$DATASET" >/dev/null 2>&1; then
-    PLAN="give FinOps BigQuery Data Viewer on your dataset $PROJECT:$DATASET only."
-  else
-    PLAN="create dataset $PROJECT:$DATASET ($LOCATION) for the export, and give FinOps BigQuery Data Viewer on it only."
-  fi
+  if ! bq show --format=none "$PROJECT:$DATASET" >/dev/null 2>&1; then CREATE_DATASET=true; fi
 fi
 
-# --- The plan, then yes ---------------------------------------------------------
-printf '\n  Plan: %s\n  Nothing else changes. No key is created.\n' "$PLAN"
+# --- The plan: everything it will create or change, then yes ------------------------
+printf '\n  Plan (nothing has been changed yet):\n'
+[ "$BQ_API_ON" = true ] || printf '    + Turn on the BigQuery API in project %s (needed for the billing export; free)\n' "$PROJECT"
+[ "$CREATE_DATASET" = false ] || printf '    + Create BigQuery dataset %s:%s (%s), empty, for the billing export\n' "$PROJECT" "$DATASET" "$LOCATION"
+printf '    + Give %s\n      BigQuery Data Viewer (read-only) on dataset %s:%s only\n' "$FINOPS_SA" "$PROJECT" "$DATASET"
+printf '  Nothing else changes. No service account, key or password is created in your account.\n'
 case "$(ask '  Continue? [Y/n] ')" in
   ''|y|Y|yes|YES|Yes) ;;
   *) die "Stopped. Nothing was changed." ;;
 esac
 
-if [ "$EXPORT_PENDING" = true ] && ! bq show --format=none "$PROJECT:$DATASET" >/dev/null 2>&1; then
+if [ "$BQ_API_ON" = false ]; then
+  gcloud services enable bigquery.googleapis.com --project "$PROJECT" >/dev/null
+  ok "BigQuery API turned on in $PROJECT"
+fi
+if [ "$CREATE_DATASET" = true ]; then
   bq --location="$LOCATION" mk --dataset --description "Cloud Billing export read by KubeAce FinOps" "$PROJECT:$DATASET" >/dev/null
   ok "Dataset $PROJECT:$DATASET created"
 fi
