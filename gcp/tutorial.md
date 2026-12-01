@@ -30,8 +30,13 @@ right), then press **Enter** in the terminal:
 bash connect.sh
 ```
 
-There is nothing to copy or paste. FinOps recognises the setup you started
-from your Google sign-in. The script then:
+There is nothing to copy or paste. The script prints a link:
+
+> **Click this link to connect this setup to FinOps**
+
+**Click it.** It opens FinOps in your browser, where you're signed in. Click
+**Link** on your GCP card there, then come back to this tab: the script carries
+on by itself. It then:
 
 1. asks which **billing account** and **project** to use (if you have more than one);
 2. finds your **detailed usage cost** export in BigQuery, or plans a dataset for it;
@@ -41,8 +46,8 @@ from your Google sign-in. The script then:
 
 If Cloud Shell asks you to **Authorize**, click it: the script runs as you.
 
-**Signed in to Google with a different email than FinOps?** The script asks for
-a code: paste the one shown on the FinOps GCP card.
+**Can't click the link?** Paste the code shown on the FinOps GCP card into the
+terminal instead and press Enter.
 
 ## Turn on the billing export (only if the script asked)
 

@@ -7,13 +7,13 @@
 #
 #   bash connect.sh
 #
-# Nothing to copy or paste: FinOps recognises the setup you started from your
-# Google sign-in (the same email you use for FinOps). If you use another email
-# for Google, the script asks for the code shown on the FinOps GCP card, or
-# run `bash connect.sh <code>`.
+# Nothing to copy or paste: the script prints a link; click it, and choose your
+# GCP card in FinOps (where you're signed in). Or run `bash connect.sh <code>`
+# with the code shown on the FinOps GCP card.
 #
 # What it does:
-#   1. asks FinOps which service account belongs to your workspace
+#   1. links this run to your FinOps GCP card (a link to click) and gets your
+#      workspace's service account
 #   2. picks the billing account and the project that holds (or will hold) the
 #      BigQuery billing export
 #   3. finds your "Detailed usage cost" export table, or creates a dataset for
@@ -45,34 +45,72 @@ for tool in gcloud bq jq curl; do
 done
 
 # --- FinOps: which setup is this? ----------------------------------------------
-# With a code: the code. Without: your Google sign-in (an ID token signed by
-# Google that says who you are; FinOps checks it and matches your email to the
-# setup you started).
+# 1. A code, if you gave one (bash connect.sh <code>).
+# 2. Your Google sign-in, where gcloud can prove it (an ID token signed by Google;
+#    works where you ran `gcloud auth login`, not in Cloud Shell).
+# 3. Otherwise (Cloud Shell): a link. Click it; it opens FinOps in your browser,
+#    where you're signed in, and you choose your GCP card. This script waits.
 CODE="$(tr -d '[:space:]' <<<"${1:-${FINOPS_CODE:-}}" | tr '[:lower:]' '[:upper:]')"
+LINK=''
 ID_TOKEN=''
 
-finops() { # finops <start|finish> <json> -> prints the response body; fails unless HTTP 200
+finops() { # finops <path> <json> -> prints the body; returns 0 (200), 3 (202 waiting), 1 (refused), 2 (no answer)
   local auth=() out status
-  if [ -z "$CODE" ] && [ -n "$ID_TOKEN" ]; then auth=(-H "Authorization: Bearer $ID_TOKEN"); fi
+  if [ -z "$CODE" ] && [ -z "$LINK" ] && [ -n "$ID_TOKEN" ]; then auth=(-H "Authorization: Bearer $ID_TOKEN"); fi
   out="$(curl -sS --max-time 60 -X POST -H 'Content-Type: application/json' "${auth[@]}" \
           --data "$2" -w '\n%{http_code}' "$FINOPS_URL/api/connect/gcp/$1")" || return 2
   status="${out##*$'\n'}"
   printf '%s' "${out%$'\n'*}"
-  [ "$status" = 200 ]
+  case "$status" in 200) return 0 ;; 202) return 3 ;; *) return 1 ;; esac
 }
-with_code() { jq -cn --arg code "$CODE" "$1 + (if \$code == \"\" then {} else {code: \$code} end)"; }
+# Adds whichever of the code or the link this run uses to a JSON object.
+with_ref() { jq -cn --arg code "$CODE" --arg link "$LINK" "$1 + (if \$code != \"\" then {code: \$code} elif \$link != \"\" then {link: \$link} else {} end)"; }
 error_of() { jq -r '.error // "FinOps did not answer as expected."' 2>/dev/null <<<"$1" || echo "FinOps did not answer as expected."; }
+ask_code() {
+  CODE="$(ask 'Paste the code shown on the FinOps GCP card (or press Enter to stop): ' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+  LINK=''
+  [ -n "$CODE" ] || die "Stopped. In FinOps, click Connect on GCP (or Open in Cloud Shell on the GCP card), then run this again."
+}
 
+say "Finding your FinOps setup"
+FOUND=false
 if [ -z "$CODE" ]; then
   ID_TOKEN="$(gcloud auth print-identity-token 2>/dev/null || true)"
+  if [ -n "$ID_TOKEN" ] && RES="$(finops start '{}')"; then FOUND=true; fi
+  ID_TOKEN=''
 fi
-say "Finding your FinOps setup"
-while :; do
-  if RES="$(finops start "$(with_code '{}')")"; then break; fi
+
+if [ "$FOUND" = false ] && [ -z "$CODE" ]; then
+  # The link: FinOps signs it (nothing is stored until you click it).
+  LRES="$(finops link '{}')" || die "Could not reach FinOps at $FINOPS_URL. Check your connection and run the script again."
+  LINK="$(jq -r '.data.link' <<<"$LRES")"
+  URL="$(jq -r '.data.url' <<<"$LRES")"
+  printf '\n  \033[1mClick this link to connect this setup to FinOps\033[0m (it opens FinOps in your browser;\n  choose your GCP card there):\n\n    %s\n\n' "$URL"
+  printf '  Waiting… (or paste the code from the FinOps GCP card and press Enter)\n' >&2
+  for _ in $(seq 1 200); do  # up to 10 minutes, every 3 seconds
+    RC=0; RES="$(finops start "$(with_ref '{}')")" || RC=$?
+    if [ "$RC" = 0 ]; then FOUND=true; break; fi
+    if [ "$RC" = 2 ]; then die "Could not reach FinOps at $FINOPS_URL. Check your connection and run the script again."; fi
+    if [ "$RC" = 1 ]; then warn "$(error_of "$RES")"; break; fi
+    # Still waiting for the click. A code typed meanwhile wins.
+    typed=''
+    if read -r -t 3 typed </dev/tty 2>/dev/null; then
+      typed="$(tr -d '[:space:]' <<<"$typed" | tr '[:lower:]' '[:upper:]')"
+      if [[ "$typed" =~ ^[A-Z0-9]{4}-?[A-Z0-9]{4}-?[A-Z0-9]{4}$ ]]; then CODE="$typed"; LINK=''; break; fi
+      [ -z "$typed" ] || warn "That isn't a FinOps code (it looks like XXXX-XXXX-XXXX). Still waiting for the link…"
+    fi
+  done
+  if [ "$FOUND" = false ] && [ -z "$CODE" ]; then
+    warn "The link wasn't used in time."
+    ask_code
+  fi
+fi
+
+while [ "$FOUND" = false ]; do
+  if RES="$(finops start "$(with_ref '{}')")"; then FOUND=true; break; fi
   [ -n "${RES:-}" ] || die "Could not reach FinOps at $FINOPS_URL. Check your connection and run the script again."
   warn "$(error_of "$RES")"
-  CODE="$(ask 'Paste the code shown on the FinOps GCP card (or press Enter to stop): ' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
-  [ -n "$CODE" ] || die "Stopped. In FinOps, click Connect on GCP (or Open in Cloud Shell on the GCP card), then run this again."
+  ask_code
 done
 FINOPS_SA="$(jq -r '.data.serviceAccountEmail' <<<"$RES")"
 if ! [[ "$FINOPS_SA" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$ ]]; then
@@ -164,8 +202,8 @@ bq update --source "$TMP" "$PROJECT:$DATASET" >/dev/null
 ok "Access granted (BigQuery Data Viewer on $PROJECT:$DATASET only)"
 
 # --- Tell FinOps where the export is ------------------------------------------------
-if [ -z "$CODE" ]; then ID_TOKEN="$(gcloud auth print-identity-token 2>/dev/null || true)"; fi  # fresh, in case the run took long
-BODY="$(with_code "$(jq -cn --arg b "$BA" --arg p "$PROJECT" --arg d "$DATASET" '{billingAccountId: $b, projectId: $p, datasetId: $d}')")"
+if [ -z "$CODE" ] && [ -z "$LINK" ]; then ID_TOKEN="$(gcloud auth print-identity-token 2>/dev/null || true)"; fi  # found by Google sign-in: a fresh token
+BODY="$(with_ref "$(jq -cn --arg b "$BA" --arg p "$PROJECT" --arg d "$DATASET" '{billingAccountId: $b, projectId: $p, datasetId: $d}')")"
 CONNECTED=false
 if RES="$(finops finish "$BODY")"; then
   ok "Sent to FinOps: billing account $BA, project $PROJECT, dataset $DATASET"
