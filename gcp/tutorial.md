@@ -35,7 +35,7 @@ There is nothing to copy or paste. The script prints a link:
 > **Click this link to connect this setup to FinOps**
 
 **Click it.** It opens FinOps in your browser, where you're signed in. Check that
-FinOps shows **the same code** as the terminal, click **Link** on your GCP card,
+FinOps shows **the same code** as the terminal, click **Connect this setup to FinOps**,
 then come back to this tab: the script carries on by itself. It then:
 
 1. asks which **billing account** and **project** to use (if you have more than one);

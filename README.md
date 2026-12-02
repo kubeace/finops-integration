@@ -25,7 +25,7 @@ bash connect.sh
 ```
 
 The script prints a link: click it, check that FinOps shows the same code as the terminal, and
-click **Link** on your GCP card. If you can't click the link, run `bash connect.sh <code>` with the
+click **Connect this setup to FinOps**. If you can't click the link, run `bash connect.sh <code>` with the
 code shown on the FinOps GCP card instead.
 
 ## Remove access

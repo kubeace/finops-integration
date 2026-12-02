@@ -91,9 +91,9 @@ if [ "$FOUND" = false ] && [ -z "$CODE" ]; then
   LINK="$(jq -r '.data.link' <<<"$LRES")"
   URL="$(jq -r '.data.url' <<<"$LRES")"
   MATCH="$(jq -r '.data.matchCode // empty' <<<"$LRES")"
-  printf '\n  \033[1mClick this link to connect this setup to FinOps\033[0m (it opens FinOps in your browser;\n  choose your GCP card there):\n\n    %s\n\n' "$URL"
+  printf '\n  \033[1mClick this link to connect this setup to FinOps\033[0m (it opens FinOps in your browser;\n  click \"Connect this setup to FinOps\" there):\n\n    %s\n\n' "$URL"
   # The same code shows on the FinOps page: it proves the page you link is this setup's.
-  [ -z "$MATCH" ] || printf '  FinOps will show this code. Only click Link if it matches:  \033[1m%s\033[0m\n\n' "$MATCH"
+  [ -z "$MATCH" ] || printf '  FinOps will show this code. Only click \"Connect this setup to FinOps\" if it matches:  \033[1m%s\033[0m\n\n' "$MATCH"
   printf '  Waiting… (or paste the code from the FinOps GCP card and press Enter)\n' >&2
   for _ in $(seq 1 200); do  # up to 10 minutes, every 3 seconds
     RC=0; RES="$(finops start "$(with_ref '{}')")" || RC=$?
