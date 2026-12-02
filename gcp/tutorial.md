@@ -46,8 +46,9 @@ then come back to this tab: the script carries on by itself. It then:
 
 If Cloud Shell asks you to **Authorize**, click it: the script runs as you.
 
-**Can't click the link?** Paste the code shown on the FinOps GCP card into the
-terminal instead and press Enter.
+**Can't click the link?** Paste the **setup code** from your FinOps GCP card
+(it looks like XXXX-XXXX-XXXX; not the code the terminal shows next to the link)
+into the terminal and press Enter.
 
 ## Turn on the billing export (only if the script asked)
 

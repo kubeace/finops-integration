@@ -94,7 +94,7 @@ if [ "$FOUND" = false ] && [ -z "$CODE" ]; then
   printf '\n  \033[1mClick this link to connect this setup to FinOps\033[0m (it opens FinOps in your browser;\n  click \"Connect this setup to FinOps\" there):\n\n    %s\n\n' "$URL"
   # The same code shows on the FinOps page: it proves the page you link is this setup's.
   [ -z "$MATCH" ] || printf '  FinOps will show this code. Only click \"Connect this setup to FinOps\" if it matches:  \033[1m%s\033[0m\n\n' "$MATCH"
-  printf '  Waiting… (or paste the code from the FinOps GCP card and press Enter)\n' >&2
+  printf "  Waiting… Can't click the link? Paste the setup code from your FinOps GCP card\n  (XXXX-XXXX-XXXX, not the code above) and press Enter.\n" >&2
   for _ in $(seq 1 200); do  # up to 10 minutes, every 3 seconds
     RC=0; RES="$(finops start "$(with_ref '{}')")" || RC=$?
     if [ "$RC" = 0 ]; then FOUND=true; break; fi
@@ -107,7 +107,7 @@ if [ "$FOUND" = false ] && [ -z "$CODE" ]; then
     if [ "$rc" -eq 0 ]; then
       typed="$(tr -d '[:space:]' <<<"$typed" | tr '[:lower:]' '[:upper:]')"
       if [[ "$typed" =~ ^[A-Z0-9]{4}-?[A-Z0-9]{4}-?[A-Z0-9]{4}$ ]]; then CODE="$typed"; LINK=''; break; fi
-      [ -z "$typed" ] || warn "That isn't a FinOps code (it looks like XXXX-XXXX-XXXX). Still waiting for the link…"
+      [ -z "$typed" ] || warn "That isn't the setup code (XXXX-XXXX-XXXX, from your FinOps GCP card; not the code above). Still waiting for the link…"
     fi
   done
   if [ "$FOUND" = false ] && [ -z "$CODE" ]; then
